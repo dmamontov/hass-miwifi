@@ -71,6 +71,19 @@ REPEATED_HOUR = {
 }
 
 
+def _saved_state(data, entity_id):
+    """Read the same saved state through each Core version's restore API."""
+    if hasattr(data, "last_states"):
+        return data.last_states.get(entity_id)
+    return data.async_get_stored_state(entity_id)
+
+
+def _saved_values(data):
+    if hasattr(data, "last_states"):
+        return list(data.last_states.values())
+    return list(data.last_states_by_entity_id.values()) + list(data.last_states_by_entity_registry_id.values())
+
+
 @pytest.fixture(autouse=True, params=["now", *REPEATED_HOUR])
 async def clock(request, hass):
     """Each case runs now, and twice in the hour Rome's clocks repeat.
@@ -339,7 +352,7 @@ async def test_restored_tracker_holds_only_a_state_from_the_last_save(
     mock_restore_cache(
         hass, [State(ENTITY_ID, STATE_HOME), State("sensor.live_at_the_last_save", "1")]
     )
-    restore_state.async_get(hass).last_states[ENTITY_ID].last_seen -= saved_before_the_last_save
+    _saved_state(restore_state.async_get(hass), ENTITY_ID).last_seen -= saved_before_the_last_save
     await get_store(hass, NODE_IP).async_save({CLIENT: _stored(entry)})
     states = _states(hass)
     try:
@@ -380,10 +393,10 @@ async def test_removal_since_the_start_does_not_date_the_last_save(
             State("sensor.also_live_at_the_last_save", "1"),
         ],
     )
-    last_states = restore_state.async_get(hass).last_states
-    for stored in last_states.values():
+    restore_data = restore_state.async_get(hass)
+    for stored in _saved_values(restore_data):
         stored.last_seen -= timedelta(hours=1)
-    last_states[ENTITY_ID].last_seen -= saved_before_the_last_save
+    _saved_state(restore_data, ENTITY_ID).last_seen -= saved_before_the_last_save
 
     # Another integration removes one of its entities while starting.
     other = MockEntityPlatform(hass, domain="sensor", platform_name="other")
@@ -391,7 +404,7 @@ async def test_removal_since_the_start_does_not_date_the_last_save(
     removed.entity_id = "sensor.removed_since_the_start"
     await other.async_add_entities([removed])
     await other.async_reset()
-    assert last_states[removed.entity_id].last_seen > last_states[ENTITY_ID].last_seen
+    assert _saved_state(restore_data, removed.entity_id).last_seen > _saved_state(restore_data, ENTITY_ID).last_seen
 
     await get_store(hass, NODE_IP).async_save({CLIENT: _stored(entry)})
     states = _states(hass)
@@ -466,7 +479,7 @@ async def test_restart_holds_the_state_the_tracker_saved(hass, router):
         # shows the tracker unavailable.
         hass.data[DOMAIN].pop("devices_cache", None)
         await async_mock_load_restore_state_from_storage(hass)
-        assert saved.last_states[ENTITY_ID].state.state == STATE_HOME
+        assert _saved_state(saved, ENTITY_ID).state.state == STATE_HOME
         assert hass.states.get(ENTITY_ID).state == STATE_UNAVAILABLE
         entry, node = _node(hass, "force_load_node", entry)
         states = _states(hass)
