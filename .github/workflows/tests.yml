@@ -17,13 +17,16 @@ jobs:
       matrix:
         include:
           - version: "2026.10.0"
-            phacc: "0.13.371"
+            harness: "pytest-homeassistant-custom-component==0.13.371"
             suite: maintained
-          - version: "2026.9.3"
-            phacc: "0.13.366"
+          - version: "2026.11.0"
+            harness: "pytest-homeassistant==2026.11.0"
             suite: maintained
           - version: "2026.10.0"
-            phacc: "0.13.371"
+            harness: "pytest-homeassistant-custom-component==0.13.371"
+            suite: legacy
+          - version: "2026.11.0"
+            harness: "pytest-homeassistant==2026.11.0"
             suite: legacy
     steps:
       - uses: actions/checkout@v7
@@ -34,15 +37,17 @@ jobs:
           cache-dependency-path: requirements_test.txt
       - name: Install test runtime
         run: |
-          python -m pip install -r requirements_test.txt "pytest-homeassistant-custom-component==${{ matrix.phacc }}"
+          python -m pip install -r requirements_test.txt "${{ matrix.harness }}"
           python -m pip install "$(python .github/scripts/frontend_requirement.py)"
           python -c "from importlib.metadata import version; assert version('homeassistant') == '${{ matrix.version }}'"
       - name: Compile integration
         run: python -m compileall -q custom_components/miwifi
       - name: Run tests
-        timeout-minutes: 10
+        # The unmodified legacy suite exceeded 10 minutes locally on 2026.11.
+        # Keep faulthandler diagnostics below to expose stalled tests.
+        timeout-minutes: 20
         run: >-
-          python -m pytest -v --ha-suite=${{ matrix.suite }}
+          python .github/scripts/run_ha_tests.py -v --ha-suite=${{ matrix.suite }}
           -o faulthandler_timeout=60
           --continue-on-collection-errors
           --junitxml=pytest-${{ matrix.version }}-${{ matrix.suite }}.xml
