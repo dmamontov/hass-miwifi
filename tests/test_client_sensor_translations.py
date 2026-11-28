@@ -65,7 +65,13 @@ async def test_translated_client_keeps_registry_id_and_custom_name(hass):
         assert registry.async_get(entity.entity_id).translation_key == entity.entity_description.key
         if entity.entity_description.key == "internet_blocked":
             assert hass.states.get(entity.entity_id).attributes["friendly_name"] == "Test client Acceso a Internet bloqueado"
-    assert hass.states.get(custom.entity_id).attributes["friendly_name"] == "Mi nombre personalizado"
+    custom_entry = registry.async_get(custom.entity_id)
+    assert custom_entry.name == "Mi nombre personalizado"
+    # HA 2026.11 intentionally includes the device name for newly customized
+    # entities; its migration preserves existing names in compat_name.
+    expected = ("Test client Mi nombre personalizado" if hasattr(custom_entry, "compat_name")
+                else "Mi nombre personalizado")
+    assert hass.states.get(custom.entity_id).attributes["friendly_name"] == expected
     states = {entity.entity_description.key: hass.states.get(entity.entity_id).state for entity in entities}
     assert states == {"connection": "wifi_5_game", "signal_quality": "no_signal", "internet_blocked": "false"}
     assert device["connection"] == Connection.WIFI_5_0_GAME
