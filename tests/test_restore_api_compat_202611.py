@@ -48,9 +48,11 @@ async def test_disabled_registered_entity_is_read_without_registry_updates(hass)
         data.last_states_by_entity_registry_id[entity.id] = own
         data.last_states_by_entity_id["sensor.synthetic"] = other
     events = []
-    unsubscribe = hass.bus.async_listen("entity_registry_updated", events.append)
+    unsubscribers = [hass.bus.async_listen(event, events.append) for event in
+                     ("entity_registry_updated", "device_registry_updated")]
     tracker = SimpleNamespace(hass=hass, entity_id=entity.entity_id)
     assert MiWifiDeviceTracker._last_state_is_current(tracker)
     await hass.async_block_till_done()
-    unsubscribe()
+    for unsubscribe in unsubscribers:
+        unsubscribe()
     assert not events
