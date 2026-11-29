@@ -142,3 +142,53 @@ async def test_legacy_cpe_errors_are_unchanged_for_other_models(hass, nodes):
     with pytest.raises(LuciConnectionError):
         await updater._async_prepare_cpe_mobile(updater.data)
     assert "mobile_ipv6_query_ok" not in updater.data
+
+
+async def test_cpe_diagnostics_pseudonymize_client_keys_and_nested_identifiers(hass, nodes):
+    import copy
+    import json
+    from custom_components.miwifi.diagnostics import async_get_config_entry_diagnostics
+
+    updater = nodes("192.0.2.1", "02:00:00:00:00:01", Mode.DEFAULT)
+    updater.data["device_model"] = "CB0401V2"
+    entry = hass.config_entries.async_get_entry(updater.entry_id)
+    first, second = "02:00:00:00:00:41", "02:00:00:00:00:42"
+    updater.devices = {
+        first: {"mac": first, "router_mac": second, "optional_mac": second,
+                "name": "Synthetic client", "ip": "192.0.2.41", "signal": -55,
+                "connection": 1, "internet_blocked": False,
+                "unexpected": {first: {"address": "2001:db8:feed::41", "id": "synthetic-private-id"}}},
+        second: {"mac": second, "ip": "192.0.2.42", "signal": -72, "connection": 2,
+                 "metadata": [{"parent": first, "identifier": "synthetic-private-id"}]},
+    }
+    original = copy.deepcopy(updater.devices)
+    updater.luci.diagnostics = {}
+    with patch("custom_components.miwifi.diagnostics.async_get_integration", new=AsyncMock(return_value=Mock(version="test"))), patch("custom_components.miwifi.diagnostics.build_mesh_support", return_value={}):
+        result = await async_get_config_entry_diagnostics(hass, entry)
+        other_result = await async_get_config_entry_diagnostics(hass, entry)
+    serialized = json.dumps(result)
+    for private in (first, second, "192.0.2.41", "192.0.2.42", "2001:db8:feed::41", "synthetic-private-id", "Synthetic client"):
+        assert private not in serialized
+    devices = result["devices"]
+    assert len(devices) == 2 and set(devices) != set(other_result["devices"])
+    rows = list(devices.values())
+    assert sorted(row["signal"] for row in rows) == [-72, -55]
+    first_alias = next(key for key, row in devices.items() if row["signal"] == -55)
+    second_alias = next(key for key, row in devices.items() if row["signal"] == -72)
+    assert devices[first_alias]["mac"] == first_alias
+    assert devices[first_alias]["router_mac"] == second_alias
+    assert devices[first_alias]["optional_mac"] == second_alias
+    assert updater.devices == original
+
+
+def test_cpe_client_export_omits_unexpected_or_invalid_fields():
+    import json
+    from custom_components.miwifi.diagnostics import _cpe_client_diagnostics
+
+    unsafe = "synthetic-private-name"
+    result = _cpe_client_diagnostics({unsafe: {"signal": unsafe, "connection": [unsafe],
+              "signal_unit": unsafe, "router_mac": unsafe, unsafe: {"ip": "192.0.2.5"}},
+              "": [unsafe]})
+    assert len(result) == 2
+    assert all(row == {} for row in result.values())
+    assert unsafe not in json.dumps(result) and "192.0.2.5" not in json.dumps(result)
