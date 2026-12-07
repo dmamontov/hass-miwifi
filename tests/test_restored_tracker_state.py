@@ -374,8 +374,9 @@ async def test_restored_tracker_holds_only_a_state_from_the_last_save(
     ],
     ids=["at_the_last_save", "in_an_earlier_run"],
 )
+@pytest.mark.parametrize("split_restore_cache", [False, True], ids=["native_cache", "split_cache"])
 async def test_removal_since_the_start_does_not_date_the_last_save(
-    hass, router, saved_before_the_last_save, shown
+    hass, router, saved_before_the_last_save, shown, monkeypatch, split_restore_cache
 ):
     """Home Assistant was down for an hour, and has removed an entity since.
 
@@ -405,6 +406,24 @@ async def test_removal_since_the_start_does_not_date_the_last_save(
     await other.async_add_entities([removed])
     await other.async_reset()
     assert _saved_state(restore_data, removed.entity_id).last_seen > _saved_state(restore_data, ENTITY_ID).last_seen
+
+    if split_restore_cache:
+        # Adapted from @jcisio's regression in PR #401, reviewed by
+        # @brembygit: a removal must not obscure the last shared save.
+        tracker_state = _saved_state(restore_data, ENTITY_ID)
+        registered_sensor = _saved_state(restore_data, "sensor.also_live_at_the_last_save")
+        split_cache = SimpleNamespace(
+            last_states_by_entity_id={
+                "sensor.live_at_the_last_save": _saved_state(restore_data, "sensor.live_at_the_last_save"),
+                removed.entity_id: _saved_state(restore_data, removed.entity_id),
+            },
+            last_states_by_entity_registry_id={
+                "tracker-registry-id": tracker_state,
+                "sensor-registry-id": registered_sensor,
+            },
+            async_get_stored_state={ENTITY_ID: tracker_state}.get,
+        )
+        monkeypatch.setattr(device_tracker, "async_get_restore_state", lambda _hass: split_cache)
 
     await get_store(hass, NODE_IP).async_save({CLIENT: _stored(entry)})
     states = _states(hass)

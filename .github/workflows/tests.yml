@@ -28,6 +28,12 @@ jobs:
           - version: "2026.11.0"
             harness: "pytest-homeassistant==2026.11.0"
             suite: legacy
+          - version: "2026.12.0"
+            harness: "pytest-homeassistant==2026.12.0"
+            suite: maintained
+          - version: "2026.12.0"
+            harness: "pytest-homeassistant==2026.12.0"
+            suite: legacy
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
