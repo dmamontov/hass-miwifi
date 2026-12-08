@@ -54,6 +54,13 @@ OPTIONS_FLOW_DATA: Final = {
 _LOGGER = logging.getLogger(__name__)
 
 
+def device_info_field(info, field):
+    """Read DeviceInfo across the mapping and dataclass Core APIs."""
+    if hasattr(info, field):
+        return getattr(info, field)
+    return info[field]
+
+
 async def async_setup(
     hass: HomeAssistant,
     _ip: str = MOCK_IP_ADDRESS,

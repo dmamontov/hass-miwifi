@@ -80,6 +80,7 @@ from custom_components.miwifi.const import (
 from custom_components.miwifi.enum import Connection, Mode, Model
 from custom_components.miwifi.updater import LuciUpdater
 from tests.setup import assert_snapshot_contains, load_leaf_status, assert_announced_macs
+from tests.setup import device_info_field
 from tests.setup import async_first_refresh, MultipleSideEffect, async_mock_luci_client, async_setup
 
 MOCK_IP_ADDRESS: Final = "192.168.31.1"
@@ -136,17 +137,17 @@ async def test_updater_repeater_mode(
     assert updater.code == codes.OK
     assert updater.is_repeater
 
-    assert updater.device_info["identifiers"] == {(DOMAIN, "00:00:00:00:00:00")}
-    assert updater.device_info["connections"] == {
+    assert device_info_field(updater.device_info, "identifiers") == {(DOMAIN, "00:00:00:00:00:00")}
+    assert device_info_field(updater.device_info, "connections") == {
         (CONF_IP_ADDRESS, "192.168.31.1"),
         (CONNECTION_NETWORK_MAC, "00:00:00:00:00:00"),
     }
-    assert updater.device_info["name"] == "XIAOMI RA67"
-    assert updater.device_info["manufacturer"] == "Xiaomi"
-    assert updater.device_info["model"] == "xiaomi.router.ra67"
-    assert updater.device_info["sw_version"] == "3.0.34 (CN)"
-    assert updater.device_info["hw_version"] == "29543/F0SW88385"
-    assert updater.device_info["configuration_url"] == f"http://{MOCK_IP_ADDRESS}/"
+    assert device_info_field(updater.device_info, "name") == "XIAOMI RA67"
+    assert device_info_field(updater.device_info, "manufacturer") == "Xiaomi"
+    assert device_info_field(updater.device_info, "model") == "xiaomi.router.ra67"
+    assert device_info_field(updater.device_info, "sw_version") == "3.0.34 (CN)"
+    assert device_info_field(updater.device_info, "hw_version") == "29543/F0SW88385"
+    assert device_info_field(updater.device_info, "configuration_url") == f"http://{MOCK_IP_ADDRESS}/"
 
     assert updater.data[ATTR_DEVICE_MODEL] == "xiaomi.router.ra67"
     assert updater.data[ATTR_DEVICE_MANUFACTURER] == DEFAULT_MANUFACTURER
@@ -302,17 +303,17 @@ async def test_updater_repeater_mode_force_load(
     assert updater.code == codes.OK
     assert updater.is_repeater
 
-    assert updater.device_info["identifiers"] == {(DOMAIN, "00:00:00:00:00:00")}
-    assert updater.device_info["connections"] == {
+    assert device_info_field(updater.device_info, "identifiers") == {(DOMAIN, "00:00:00:00:00:00")}
+    assert device_info_field(updater.device_info, "connections") == {
         (CONF_IP_ADDRESS, "192.168.31.1"),
         (CONNECTION_NETWORK_MAC, "00:00:00:00:00:00"),
     }
-    assert updater.device_info["name"] == "XIAOMI RA67"
-    assert updater.device_info["manufacturer"] == "Xiaomi"
-    assert updater.device_info["model"] == "xiaomi.router.ra67"
-    assert updater.device_info["sw_version"] == "3.0.34 (CN)"
-    assert updater.device_info["hw_version"] == "29543/F0SW88385"
-    assert updater.device_info["configuration_url"] == f"http://{MOCK_IP_ADDRESS}/"
+    assert device_info_field(updater.device_info, "name") == "XIAOMI RA67"
+    assert device_info_field(updater.device_info, "manufacturer") == "Xiaomi"
+    assert device_info_field(updater.device_info, "model") == "xiaomi.router.ra67"
+    assert device_info_field(updater.device_info, "sw_version") == "3.0.34 (CN)"
+    assert device_info_field(updater.device_info, "hw_version") == "29543/F0SW88385"
+    assert device_info_field(updater.device_info, "configuration_url") == f"http://{MOCK_IP_ADDRESS}/"
 
     assert updater.data[ATTR_DEVICE_MODEL] == "xiaomi.router.ra67"
     assert updater.data[ATTR_DEVICE_MANUFACTURER] == DEFAULT_MANUFACTURER

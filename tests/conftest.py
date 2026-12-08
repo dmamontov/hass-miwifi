@@ -1,6 +1,16 @@
 """Run focused HA regressions and the restored legacy integration suite separately."""
 
 import asyncio
+import importlib
+import importlib.util
+import sys
+
+# HA 2026.11 supplies the same common helpers under the official package name.
+# Alias the module, not the fixtures or test expectations, so the existing
+# regression suite runs unchanged under both supported test harnesses.
+if importlib.util.find_spec("pytest_homeassistant_custom_component") is None:
+    sys.modules["pytest_homeassistant_custom_component"] = importlib.import_module("pytest_homeassistant")
+    sys.modules["pytest_homeassistant_custom_component.common"] = importlib.import_module("pytest_homeassistant.common")
 
 import freezegun
 import pytest

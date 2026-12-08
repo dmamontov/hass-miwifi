@@ -230,8 +230,8 @@ diagnostics download can contain device and network information.
 ## Home Assistant compatibility
 
 The declared HACS minimum remains **Home Assistant 2025.8.0**. Current automated
-compatibility checks cover **2026.9.3** and **2026.10.0**, with the legacy suite also
-required on 2026.10.0. Earlier versions are not covered by the current CI matrix;
+compatibility checks cover **2026.10.0** and **2026.11.0**, with the maintained
+and legacy suites required on both versions. Earlier versions are not covered by the current CI matrix;
 this does not establish that they are incompatible. See the [test guide](tests/README.md)
 and [test workflow](.github/workflows/tests.yml) for the environments being checked.
 

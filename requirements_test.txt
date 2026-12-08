@@ -1,4 +1,3 @@
-pytest-homeassistant-custom-component>=0.8.11
 aiohttp_cors>=0.7.0
 aiodiscover>=1.4.8
 aiodhcpwatcher>=1.2.7

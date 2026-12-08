@@ -56,6 +56,7 @@ from custom_components.miwifi.enum import Mode
 from custom_components.miwifi.exceptions import LuciError, LuciRequestError
 from custom_components.miwifi.luci import LuciClient
 from custom_components.miwifi.updater import LuciUpdater, async_get_updater
+from tests.setup import device_info_field
 from tests.setup import async_first_refresh, MultipleSideEffect, async_mock_luci_client, async_setup
 
 MOCK_IP_ADDRESS: Final = "192.168.31.1"
@@ -83,47 +84,48 @@ async def test_updater(hass: HomeAssistant) -> None:
     updater: LuciUpdater = setup_data[0]
     config_entry: MockConfigEntry = setup_data[1]
 
-    assert updater._unsub_refresh is None
+    try:
+        assert updater._unsub_refresh is None
 
-    updater.schedule_refresh(updater._update_interval)
-    updater.schedule_refresh(updater._update_interval)
+        updater.schedule_refresh(updater._update_interval)
+        updater.schedule_refresh(updater._update_interval)
 
-    assert updater._unsub_refresh is not None
+        assert updater._unsub_refresh is not None
 
-    assert isinstance(updater.luci, LuciClient)
-    assert updater.ip == MOCK_IP_ADDRESS
-    assert not updater.is_force_load
-    assert isinstance(updater._store, Store)
-    assert updater._entry_id == config_entry.entry_id
-    assert updater._scan_interval == DEFAULT_SCAN_INTERVAL
-    assert updater._activity_days == 0
-    assert not updater._is_only_login
-    assert isinstance(updater.data, dict)
-    assert len(updater.data) == 0
-    assert isinstance(updater.devices, dict)
-    assert len(updater.devices) == 0
-    assert updater.code == codes.BAD_GATEWAY
-    assert updater.new_device_callback is not None
-    assert updater._is_reauthorization
-    assert updater._is_first_update
-    assert isinstance(updater._signals, dict)
-    assert len(updater._signals) == 0
-    assert isinstance(updater._moved_devices, list)
-    assert len(updater._moved_devices) == 0
-    assert str(updater._update_interval) == "0:00:30"
-    assert not updater.is_repeater
-    assert updater.device_info["identifiers"] == {(DOMAIN, MOCK_IP_ADDRESS)}
-    assert updater.device_info["connections"] == {
-        (CONF_IP_ADDRESS, "192.168.31.1"),
-        (CONNECTION_NETWORK_MAC, MOCK_IP_ADDRESS),
-    }
-    assert updater.device_info["name"] == DEFAULT_NAME
-    assert updater.device_info["manufacturer"] == DEFAULT_MANUFACTURER
-    assert updater.device_info["model"] is None
-    assert updater.device_info["sw_version"] is None
-    assert updater.device_info["configuration_url"] == f"http://{MOCK_IP_ADDRESS}/"
-
-    await updater.async_shutdown()
+        assert isinstance(updater.luci, LuciClient)
+        assert updater.ip == MOCK_IP_ADDRESS
+        assert not updater.is_force_load
+        assert isinstance(updater._store, Store)
+        assert updater._entry_id == config_entry.entry_id
+        assert updater._scan_interval == DEFAULT_SCAN_INTERVAL
+        assert updater._activity_days == 0
+        assert not updater._is_only_login
+        assert isinstance(updater.data, dict)
+        assert len(updater.data) == 0
+        assert isinstance(updater.devices, dict)
+        assert len(updater.devices) == 0
+        assert updater.code == codes.BAD_GATEWAY
+        assert updater.new_device_callback is not None
+        assert updater._is_reauthorization
+        assert updater._is_first_update
+        assert isinstance(updater._signals, dict)
+        assert len(updater._signals) == 0
+        assert isinstance(updater._moved_devices, list)
+        assert len(updater._moved_devices) == 0
+        assert str(updater._update_interval) == "0:00:30"
+        assert not updater.is_repeater
+        assert device_info_field(updater.device_info, "identifiers") == {(DOMAIN, MOCK_IP_ADDRESS)}
+        assert device_info_field(updater.device_info, "connections") == {
+            (CONF_IP_ADDRESS, "192.168.31.1"),
+            (CONNECTION_NETWORK_MAC, MOCK_IP_ADDRESS),
+        }
+        assert device_info_field(updater.device_info, "name") == DEFAULT_NAME
+        assert device_info_field(updater.device_info, "manufacturer") == DEFAULT_MANUFACTURER
+        assert device_info_field(updater.device_info, "model") is None
+        assert device_info_field(updater.device_info, "sw_version") is None
+        assert device_info_field(updater.device_info, "configuration_url") == f"http://{MOCK_IP_ADDRESS}/"
+    finally:
+        await updater.async_shutdown()
     assert updater._unsub_refresh is None
 
 
@@ -264,8 +266,8 @@ async def test_updater_without_model_info(hass: HomeAssistant) -> None:
         await hass.async_block_till_done()
 
     assert updater.code == codes.OK
-    assert updater.device_info["model"] == "RA67"
-    assert updater.device_info["manufacturer"] == DEFAULT_MANUFACTURER
+    assert device_info_field(updater.device_info, "model") == "RA67"
+    assert device_info_field(updater.device_info, "manufacturer") == DEFAULT_MANUFACTURER
 
 
 @pytest.mark.asyncio
