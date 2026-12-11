@@ -10,6 +10,7 @@ import random
 import time
 import urllib.parse
 import uuid
+from copy import deepcopy
 from datetime import datetime
 from typing import Any, Callable
 
@@ -690,18 +691,18 @@ class LuciClient:
         _LOGGER.debug("Requesting NAT rules with ftype=%s", ftype)
         try:
             data = await self.get(self._api_paths["portforward"], {"ftype": ftype})
-            _LOGGER.debug("NAT response for ftype=%s → %s", ftype, data)
+            _LOGGER.debug("NAT response received for ftype=%s", ftype)
             return data
 
         except LuciRequestError as e:
             # ✅ Si es token inválido, que suba (para que el updater aplique cooldown/gestión)
             if "invalid token" in str(e).lower():
                 raise
-            _LOGGER.warning("[MiWiFi] Failed to retrieve NAT rules for ftype=%s: %s", ftype, e)
+            _LOGGER.warning("[MiWiFi] Failed to retrieve NAT rules for ftype=%s: %s", ftype, type(e).__name__)
             return {}
 
         except Exception as e:
-            _LOGGER.warning("[MiWiFi] Failed to retrieve NAT rules for ftype=%s: %s", ftype, e)
+            _LOGGER.warning("[MiWiFi] Failed to retrieve NAT rules for ftype=%s: %s", ftype, type(e).__name__)
             return {}
 
             
@@ -902,14 +903,17 @@ class LuciClient:
             return
 
         if isinstance(content, BaseException):
-            content = type(content).__name__
+            _content = type(content).__name__
+        elif isinstance(content, (dict, list)):
+            _content = deepcopy(content)
+        else:
+            try:
+                _content = json.loads(content)
+            except (ValueError, TypeError):
+                _content = {"body_omitted": "non_json"}
 
-        _content: dict | str = {}
-
-        try:
-            _content = json.loads(content)
-        except (ValueError, TypeError):
-            _content = str(content)
+            if not isinstance(_content, (dict, list)):
+                _content = {"body_omitted": "non_json"}
 
         # Query strings may contain Wi-Fi passwords. Never retain them as keys.
         path = path.split("?", 1)[0]

@@ -19,6 +19,7 @@ from .helper import device_config_entry_ids, device_registry_rows, parse_last_ac
 from .purged_clients import get_purged_clients
 from .mac_replacement import get_mac_replacement
 from .router_dump import DumpRedactor, async_collect_reads
+from .redaction import is_credential_key, redact_url_credentials
 from homeassistant.loader import async_get_integration
 from homeassistant.const import __version__ as HA_VERSION
 
@@ -461,7 +462,7 @@ class MiWifiBlockDeviceServiceCall:
                 )
             else:
                 await self.hass.async_add_executor_job(
-                    _LOGGER.error, "[MiWiFi] Error applying MAC filter: %s", e
+                    _LOGGER.error, "[MiWiFi] Error applying MAC filter: %s", type(e).__name__
                 )
                 msg = str(e).lower()
                 if any(x in msg for x in ("unknown api", "not found", "no such", "404")):
@@ -528,10 +529,10 @@ class MiWifiListPortsServiceCall:
 
         try:
             data = await main_updater.luci.portforward(ftype)
-            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] 🔁 NAT rules fetched (ftype=%s): %s", ftype, data)
+            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] 🔁 NAT rules fetched (ftype=%s)", ftype)
             return data
         except LuciError as e:
-            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error fetching NAT rules: %s", e)
+            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error fetching NAT rules: %s", type(e).__name__)
             raise vol.Invalid(f"Error communicating with the main router: {e}")
 
 
@@ -575,12 +576,12 @@ class MiWifiAddPortServiceCall:
         try:
             await main_updater.luci.login()
             response = await main_updater.luci.add_redirect(name, proto, sport, ip, dport)
-            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] ✅ Rule successfully added: %s", response)
+            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] ✅ Rule successfully added")
 
             await main_updater.luci.redirect_apply()
             await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] 🔄 NAT changes applied after adding rule.")
         except LuciError as e:
-            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error adding NAT rule: %s", e)
+            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error adding NAT rule: %s", type(e).__name__)
             raise vol.Invalid(f"Failed to add rule: {e}")
 
 
@@ -624,12 +625,12 @@ class MiWifiAddRangePortServiceCall:
         try:
             await main_updater.luci.login()
             response = await main_updater.luci.add_range_redirect(name, proto, fport, tport, ip)
-            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] ✅ Range rule successfully added: %s", response)
+            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] ✅ Range rule successfully added")
 
             await main_updater.luci.redirect_apply()
             await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] 🔄 NAT changes applied after adding range rule.")
         except LuciError as e:
-            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error adding NAT range rule: %s", e)
+            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error adding NAT range rule: %s", type(e).__name__)
             raise vol.Invalid(f"Failed to add range rule: {e}")
 
 
@@ -669,13 +670,13 @@ class MiWifiDeletePortServiceCall:
             await main_updater.luci.login()
 
             response = await main_updater.luci.delete_redirect(port, proto)
-            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] ✅ Rule successfully deleted: %s", response)
+            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] ✅ Rule successfully deleted")
 
             await main_updater.luci.redirect_apply()
             await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] 🔄 NAT changes applied after rule deletion.")
 
         except LuciError as e:
-            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error deleting NAT rule: %s", e)
+            await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] ❌ Error deleting NAT rule: %s", type(e).__name__)
             raise vol.Invalid(f"Failed to delete rule: {e}")
 
 
@@ -730,6 +731,26 @@ class MiWifiClearLogsService:
         
 from functools import partial
 
+
+_LOG_FIELD = re.compile(
+    r"""["']?([A-Za-z0-9_.-]+)["']?\s*[:=]"""
+)
+
+
+def _redact_exported_log_line(line):
+    """Omit historical log lines containing recognizable credentials."""
+    if redact_url_credentials(line) != line:
+        return "[MiWiFi] Credential-bearing log line omitted.\n"
+
+    if any(
+        is_credential_key(match.group(1))
+        for match in _LOG_FIELD.finditer(line)
+    ):
+        return "[MiWiFi] Credential-bearing log line omitted.\n"
+
+    return line
+
+
 class MiWifiDownloadLogsService:
     """Service to zip logs and make them downloadable from the frontend or services."""
 
@@ -774,7 +795,12 @@ class MiWifiDownloadLogsService:
                 for file in os.listdir(log_dir):
                     if file.startswith("miwifi_") and (file.endswith(".log") or ".log." in file):
                         abs_path = os.path.join(log_dir, file)
-                        zipf.write(abs_path, arcname=file)
+                        with open(abs_path, encoding="utf-8", errors="replace") as source:
+                            safe_log = "".join(
+                                _redact_exported_log_line(line)
+                                for line in source
+                            )
+                        zipf.writestr(file, safe_log)
 
         await self.hass.async_add_executor_job(_zip_logs)
 
@@ -1197,15 +1223,15 @@ class MiWifiSetGuestWifiServiceCall(_I18nMixin, MiWifiMainOrDeviceServiceCall):
 
         await luci.login()
         resp = await luci.set_guest_wifi(payload)
-        await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] set_guest_wifi: response=%s", resp)
+        await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] set_guest_wifi: response received")
         code = (resp or {}).get("code")
 
         if code not in (0, "0", None):
             await self.hass.async_add_executor_job(
-                _LOGGER.info, "[MiWiFi] set_guest_wifi: first call failed (code=%s), trying set_wifi", code
+                _LOGGER.info, "[MiWiFi] set_guest_wifi: first call failed, trying set_wifi"
             )
             resp2 = await luci.set_wifi(payload)
-            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] set_guest_wifi: set_wifi response=%s", resp2)
+            await self.hass.async_add_executor_job(_LOGGER.info, "[MiWiFi] set_guest_wifi: set_wifi response received")
             code2 = (resp2 or {}).get("code")
             if code2 not in (0, "0", None):
                 msg = await self._t("router_error", "El router devolvió un error.")
@@ -1468,7 +1494,7 @@ class MiWifiSetWifisServiceCall(_I18nMixin, MiWifiMainOrDeviceServiceCall):
                     "Error applying changes to {role}.",
                     role=role
                 )
-                await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] set_wifis: %s -> %s", msg, resp)
+                await self.hass.async_add_executor_job(_LOGGER.error, "[MiWiFi] set_wifis: %s", msg)
                 raise vol.Invalid(msg)
 
             applied.append(role)

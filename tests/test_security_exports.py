@@ -7,6 +7,7 @@ import datetime
 import inspect
 import os
 import re
+import runpy
 import secrets
 import tempfile
 import unittest
@@ -83,7 +84,31 @@ def _load_log_export_service(notifications):
         async def notify(self, message, **kwargs):
             notifications.append(message)
 
+    redaction = runpy.run_path(
+        str(COMPONENT / "redaction.py")
+    )
+    helpers = [
+        item for item in tree.body
+        if (
+            isinstance(item, ast.FunctionDef)
+            and item.name == "_redact_exported_log_line"
+        )
+        or (
+            isinstance(item, ast.Assign)
+            and any(
+                isinstance(target, ast.Name)
+                and target.id == "_LOG_FIELD"
+                for target in item.targets
+            )
+        )
+    ]
+
+    assert len(helpers) == 2
+
     namespace = {
+        "re": re,
+        "is_credential_key": redaction["is_credential_key"],
+        "redact_url_credentials": redaction["redact_url_credentials"],
         "os": os,
         "datetime": datetime,
         "secrets": secrets,
@@ -94,7 +119,7 @@ def _load_log_export_service(notifications):
         "_LOGGER": Mock(),
     }
     future = ast.ImportFrom(module="__future__", names=[ast.alias(name="annotations")], level=0)
-    exec(compile(ast.fix_missing_locations(ast.Module(body=[future, node], type_ignores=[])), "services.py", "exec"), namespace)
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[future, *helpers, node], type_ignores=[])), "services.py", "exec"), namespace)
     return namespace["MiWifiDownloadLogsService"]
 
 
@@ -169,6 +194,16 @@ class ExportSecurityTests(unittest.IsolatedAsyncioTestCase):
         logs = self.root / "miwifi" / "logs"
         logs.mkdir(parents=True)
         (logs / "miwifi_info.log").write_text("router event")
+
+        secret = "SYNTHETIC_EXPORT_SECRET_3138"
+        historical = (
+            f"router event\n"
+            f"pass={secret}\n"
+            f"https://192.0.2.1/api?pwd={secret}\n"
+            f"Mesh clients: 12\n"
+        )
+        historical_path = logs / "miwifi_debug.log.1"
+        historical_path.write_text(historical)
         notifications = []
         service_class = _load_log_export_service(notifications)
         self.hass.config.config_dir = str(self.root)
@@ -179,6 +214,13 @@ class ExportSecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(archives), 1)
         with zipfile.ZipFile(archives[0]) as archive:
             self.assertEqual(archive.read("miwifi_info.log"), b"router event")
+            exported = archive.read("miwifi_debug.log.1").decode("utf-8")
+            self.assertNotIn(secret, exported)
+            self.assertIn("router event", exported)
+            self.assertIn("Mesh clients: 12", exported)
+            self.assertIn("Credential-bearing log line omitted", exported)
+
+        self.assertEqual(historical_path.read_text(), historical)
         self.assertFalse((self.root / "www").exists())
         self.assertTrue(self.hass.data["miwifi"]["last_log_zip_url"].startswith("/api/miwifi/exports/"))
         self.assertTrue(notifications)

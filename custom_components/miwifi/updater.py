@@ -126,6 +126,12 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from .luci import LuciClient
 from .self_check import async_self_check
 from .mesh_diagnostics import MeshTrace
+from .redaction import (
+    CREDENTIAL_FIELDS,
+    collect_credential_values,
+    redact_credentials,
+    redact_echoes,
+)
 from .purged_clients import get_purged_clients
 from .mac_replacement import get_mac_replacement, async_retire_macs
 
@@ -288,9 +294,7 @@ def _local_now() -> datetime:
 
 # Keys whose value is kept out of a router answer that is logged: the secrets,
 # and the user names that go with them, which the diagnostics redact too.
-LOG_SECRET_KEYS: Final = frozenset(
-    {"password", "passwd", "pppoe_passwd", "token", "stok", "key", "username"}
-)
+LOG_SECRET_KEYS: Final = CREDENTIAL_FIELDS | {"username"}
 
 
 def _mask_log_secrets(value):
@@ -305,16 +309,16 @@ def _mask_log_secrets(value):
     :return: a copy of it; the answer itself is left untouched
     """
 
-    if isinstance(value, dict):
-        return {
-            key: "***" if key in LOG_SECRET_KEYS and child else _mask_log_secrets(child)
-            for key, child in value.items()
-        }
-
-    if isinstance(value, list):
-        return [_mask_log_secrets(child) for child in value]
-
-    return value
+    secrets = collect_credential_values(
+        value, extra_keys=LOG_SECRET_KEYS
+    )
+    masked = redact_credentials(
+        value,
+        marker="***",
+        extra_keys=LOG_SECRET_KEYS,
+        preserve_empty=True,
+    )
+    return redact_echoes(masked, secrets, marker="***")
 
 
 # Wait after an ask of the diagnostics endpoint that recovered no channel. It

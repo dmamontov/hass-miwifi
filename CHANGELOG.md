@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.13.8 — 2026-12-11
+
+- Security: extend credential redaction across Home Assistant diagnostics, router dumps and WAN debug logs, including additional vendor-specific password fields.
+- Protect credential-bearing URL parameters and known credential echoes in exported diagnostic data.
+- Avoid retaining non-JSON router response bodies in diagnostics and reduce sensitive response logging in Wi-Fi and NAT services.
+- Filter recognizable credential-bearing lines from downloaded log archives without modifying the original logs.
+- Extend security regression coverage and validate private archive contents.
+- Previously exported diagnostics and logs are not retroactively sanitized. Review them before sharing and rotate potentially exposed credentials.
+- No changes to Mesh roaming, tracker ownership or router control features. Restart Home Assistant after updating.
+
+
 ## 3.13.7 — 2026-12-08
 
 - Add five CB0401V2-only IPv6 diagnostic entities using the existing mobile network response, without additional router requests (#402, #404). Interface state does not establish internet reachability.
